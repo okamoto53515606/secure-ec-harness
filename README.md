@@ -61,6 +61,125 @@ Daily operations by the agent use the `shop-ops` profile, not deploy credentials
 
 Costs: AWS WAF, KMS and Secrets Manager have small fixed monthly charges even without traffic.
 
+## Quick start (test site)
+
+A complete sandbox walkthrough from an empty shop to shipping, including the email links. The screenshots come from a test deployment with dummy data.
+
+Prerequisites: finish [Quick start](#quick-start), open the SES verification link sent to `senderEmail`, and create the `shop-ops` and `shop-shipper` profiles ([ec-setup skill](./skills/ec-setup/SKILL.md), "Operator accounts"). The agent uses `shop-ops`; a person runs the `shop-shipper` commands with MFA.
+
+### 1. Register a product, stock and a shipping rate
+
+Use the `ec-catalog-stock` skill through `shop-ops`. Show a `--dry-run` first and get approval before changing prices or shipping rates. Descriptions cannot contain newlines.
+
+```bash
+npm run admin -- catalog upsertProduct '{"sku":"TEE-BLK","nameJa":"黒Tシャツ","nameEn":"Black T-shirt","descriptionJa":"","descriptionEn":"","priceJpy":3000,"priceUsd":2500,"active":true}' --profile shop-ops
+npm run admin -- catalog adjustStock '{"sku":"TEE-BLK","onHand":10}' --profile shop-ops
+npm run admin -- catalog setShippingRate '{"country":"JP","currency":"jpy","amount":500}' --profile shop-ops
+npm run admin -- catalog publishCatalog '{}' --profile shop-ops
+```
+
+### 2. Build and publish the storefront
+
+Ask the agent to build the storefront (`ec-storefront` skill). It writes plain static files in `site/` (no inline scripts or external resources because of the CSP `default-src 'self'`), then publishes them and invalidates CloudFront:
+
+```bash
+BUCKET=$(aws cloudformation describe-stacks --stack-name sec-ec-dev --region us-east-1 --profile shop-ops \
+  --query "Stacks[0].Outputs[?OutputKey=='SiteBucket'].OutputValue" --output text)
+aws s3 sync site/ "s3://$BUCKET/" --delete --exclude "data/*" --profile shop-ops --region us-east-1
+aws cloudfront create-invalidation --distribution-id <DistributionId> --paths '/*' --profile shop-ops --region us-east-1
+```
+
+![Test storefront](docs/screenshot/test_site.png)
+
+### 3. Place a sandbox order
+
+Open `SiteUrl`, choose a quantity and destination, and press the Stripe button. Pay with test card `4242 4242 4242 4242`, any future expiry and any CVC.
+
+- To receive the order email in a real inbox, enter an **SES-verified** address as the buyer's email (in the SES sandbox only verified addresses receive mail).
+- To test without a mailbox, use `success@simulator.amazonses.com`.
+- Stripe Checkout may show an hCaptcha check after repeated test orders; a person can complete it in the browser.
+
+![Agent operating the storefront and Stripe Checkout](docs/screenshot/working.png)
+
+Check the order and the mail outbox. The confirmation email contains the cancel link and its expiry:
+
+```bash
+npm run admin -- query sql '{"sql":"SELECT order_no, status, total, currency, paid_at FROM reporting.orders ORDER BY created_at DESC LIMIT 5"}' --profile shop-ops
+npm run admin -- query sql '{"sql":"SELECT order_no, type, attempts, sent_at FROM reporting.mail_status ORDER BY created_at DESC LIMIT 5"}' --profile shop-ops
+```
+
+![Order confirmation email with the cancel link](docs/screenshot/mail1.png)
+
+### 4. Cancel from the email link
+
+Opening the link only shows the order. Nothing changes until the button is pressed (`action.html`). Show the screen and get the person's approval before pressing, because cancelling refunds the payment.
+
+| Before (paid) | After (cancelled) |
+|---|---|
+| ![Cancel page before confirming](docs/screenshot/cancel1.png) | ![Cancel page after confirming](docs/screenshot/cancel2.png) |
+
+After cancelling, the order is `cancelled` with `refunded_at` set, the stock is restored, the cancellation email is sent, and `audit_log` records actor `customer`. In the Stripe Dashboard the test payment is shown as refunded:
+
+```sql
+SELECT order_no, status, refunded_at FROM reporting.orders ORDER BY created_at DESC LIMIT 5
+SELECT sku, on_hand, reserved, available FROM reporting.inventory
+```
+
+![Stripe Dashboard: refunded and succeeded test payments](docs/screenshot/stripe_sandbox.png)
+
+![Cancellation email](docs/screenshot/mail2.png)
+
+### 5. Ship an order
+
+1. The agent creates the shipping export. All `paid` orders (up to 200) move to `preparing` and can no longer be cancelled; the result contains the S3 key:
+
+```bash
+npm run admin -- shipping export '{}' --dry-run --profile shop-ops
+npm run admin -- shipping export '{}' --profile shop-ops
+```
+
+2. **A person** downloads the CSV with the MFA-protected `shipper` role. The agent never downloads or opens it. Delete the local copy after use.
+
+```bash
+npm run shipping -- download exports/<file>.csv --profile shop-shipper
+```
+
+The file is saved under `~/sec-ec-shipping/`.
+
+![Downloading the shipping CSV with MFA](docs/screenshot/download.png)
+
+![Downloaded shipping CSV](docs/screenshot/csv_file.png)
+
+![Shipping CSV contents (test data)](docs/screenshot/csv_data.png)
+
+3. **A person** creates `results.csv` with exactly these three columns and uploads it. The upload reads the path from the current directory, so pass the full path when the file is in `~/sec-ec-shipping/`:
+
+```text
+order_no,carrier,tracking_number
+SE-XXXXXXXXXXXX,Yamato,1234-5678-9012
+```
+
+```bash
+npm run shipping -- upload ~/sec-ec-shipping/results.csv --profile shop-shipper
+```
+
+![Uploading the results CSV](docs/screenshot/shipping_results.png)
+
+4. The agent imports the results. Orders become `shipped` and the customer receives the tracking number and a return link; `errors` lists bad rows to fix.
+
+```bash
+npm run admin -- shipping importResults '{"key":"imports/results.csv"}' --dry-run --profile shop-ops
+npm run admin -- shipping importResults '{"key":"imports/results.csv"}' --profile shop-ops
+```
+
+### 6. Remove the test stage
+
+```bash
+npm run destroy -- --stage dev --profile sec-ec-setup
+```
+
+SES identities and a CDK helper log group are not managed by the stack; see [ec-setup skill](./skills/ec-setup/SKILL.md) ("Remove a non-production stage").
+
 ## AWS account and IAM
 
 All resources are created in `us-east-1` with the `sec-ec-<stage>` prefix. Two credential sets are used; do not mix them.

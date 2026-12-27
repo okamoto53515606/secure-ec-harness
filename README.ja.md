@@ -61,6 +61,125 @@ npm run deploy              # CDK、PITR、サンドボックスキー、スキ�
 
 費用: アクセスがなくても、AWS WAF、KMS、Secrets Manager に少額の月額固定費がかかります。
 
+## はじめかた（テストサイト）
+
+空の店舗から出荷までを、メールのリンクも含めてサンドボックスで一通り試す手順です。スクリーンショットはダミーデータで試したテスト環境のものです。
+
+前提: [はじめかた](#はじめかた) を終え、`senderEmail` 宛の SES 検証リンクを開き、`shop-ops` と `shop-shipper` プロファイルを作成済みであること（[ec-setup スキル](./skills/ec-setup/SKILL.md) の「Operator accounts」）。エージェントは `shop-ops` を使い、`shop-shipper` のコマンドは MFA を使って人が実行します。
+
+### 1. 商品・在庫・送料を登録する
+
+`ec-catalog-stock` スキルで `shop-ops` を指定して実行します。価格や送料を変更する前は `--dry-run` の結果を見せて承認を得てください。説明文に改行（制御文字）は入れられません。
+
+```bash
+npm run admin -- catalog upsertProduct '{"sku":"TEE-BLK","nameJa":"黒Tシャツ","nameEn":"Black T-shirt","descriptionJa":"","descriptionEn":"","priceJpy":3000,"priceUsd":2500,"active":true}' --profile shop-ops
+npm run admin -- catalog adjustStock '{"sku":"TEE-BLK","onHand":10}' --profile shop-ops
+npm run admin -- catalog setShippingRate '{"country":"JP","currency":"jpy","amount":500}' --profile shop-ops
+npm run admin -- catalog publishCatalog '{}' --profile shop-ops
+```
+
+### 2. ストアフロントを構築して公開する
+
+エージェントにストアフロントを作らせます（`ec-storefront` スキル）。CSP が `default-src 'self'` のため、`site/` にはインラインスクリプトや外部リソースを含まない素の静的ファイルを置きます。公開後、CloudFront のキャッシュを無効化します。
+
+```bash
+BUCKET=$(aws cloudformation describe-stacks --stack-name sec-ec-dev --region us-east-1 --profile shop-ops \
+  --query "Stacks[0].Outputs[?OutputKey=='SiteBucket'].OutputValue" --output text)
+aws s3 sync site/ "s3://$BUCKET/" --delete --exclude "data/*" --profile shop-ops --region us-east-1
+aws cloudfront create-invalidation --distribution-id <DistributionId> --paths '/*' --profile shop-ops --region us-east-1
+```
+
+![テストサイトの画面](docs/screenshot/test_site.png)
+
+### 3. サンドボックスで注文する
+
+`SiteUrl` を開き、数量と配送先を選んで Stripe のボタンを押します。テストカード `4242 4242 4242 4242`、任意の将来の期限、任意の CVC で支払います。
+
+- 注文メールを実受信箱で確認するには、購入者のメールアドレスに **SES で検証済み**のアドレスを入れます（SES サンドボックスでは検証済みの宛先にしか届きません）。
+- メールボックスなしで試すには `success@simulator.amazonses.com` を使います。
+- テスト注文を繰り返すと Stripe Checkout が hCaptcha を出すことがあります。その場合はブラウザ上で人が解きます。
+
+![エージェントが操作するストアフロントと Stripe Checkout](docs/screenshot/working.png)
+
+注文とメール送信状況を確認します。確認メールにはキャンセルリンクと期限が記載されています。
+
+```bash
+npm run admin -- query sql '{"sql":"SELECT order_no, status, total, currency, paid_at FROM reporting.orders ORDER BY created_at DESC LIMIT 5"}' --profile shop-ops
+npm run admin -- query sql '{"sql":"SELECT order_no, type, attempts, sent_at FROM reporting.mail_status ORDER BY created_at DESC LIMIT 5"}' --profile shop-ops
+```
+
+![キャンセルリンク付きの注文確認メール](docs/screenshot/mail1.png)
+
+### 4. メールのリンクからキャンセルする
+
+リンクを開くだけでは注文内容が表示されるだけで、何も実行されません（`action.html`）。キャンセルは返金を伴うため、ボタンを押す前に画面を確認し、人の承認を得てください。
+
+| 実行前（お支払い済み） | 実行後（キャンセル済み） |
+|---|---|
+| ![実行前のキャンセル画面](docs/screenshot/cancel1.png) | ![実行後のキャンセル画面](docs/screenshot/cancel2.png) |
+
+キャンセル後は、注文が `cancelled` になり `refunded_at` が入り、在庫が戻り、キャンセルメールが送信され、`audit_log` に actor `customer` が記録されます。Stripe Dashboard でも返金済みとして表示されます。
+
+```sql
+SELECT order_no, status, refunded_at FROM reporting.orders ORDER BY created_at DESC LIMIT 5
+SELECT sku, on_hand, reserved, available FROM reporting.inventory
+```
+
+![Stripe Dashboard: 返金済みと成功のテスト決済](docs/screenshot/stripe_sandbox.png)
+
+![キャンセルメール](docs/screenshot/mail2.png)
+
+### 5. 出荷する
+
+1. エージェントが出荷データを作成します。`paid` の注文（最大200件）が `preparing` になり、キャンセルできなくなります。結果に S3 のキーが入ります。
+
+```bash
+npm run admin -- shipping export '{}' --dry-run --profile shop-ops
+npm run admin -- shipping export '{}' --profile shop-ops
+```
+
+2. **人**が MFA 付きの `shipper` ロールで CSV をダウンロードします。エージェントはダウンロードも中身の確認もしません。使ったらローカルのコピーを削除してください。
+
+```bash
+npm run shipping -- download exports/<file>.csv --profile shop-shipper
+```
+
+ファイルは `~/sec-ec-shipping/` に保存されます。
+
+![MFA で出荷 CSV をダウンロード](docs/screenshot/download.png)
+
+![ダウンロードした出荷 CSV](docs/screenshot/csv_file.png)
+
+![出荷 CSV の内容（テストデータ）](docs/screenshot/csv_data.png)
+
+3. **人**が次の3列だけの `results.csv` を作ってアップロードします。アップロードはカレントディレクトリ基準でパスを読むため、`~/sec-ec-shipping/` にあるファイルはフルパスで指定します。
+
+```text
+order_no,carrier,tracking_number
+SE-XXXXXXXXXXXX,Yamato,1234-5678-9012
+```
+
+```bash
+npm run shipping -- upload ~/sec-ec-shipping/results.csv --profile shop-shipper
+```
+
+![結果 CSV のアップロード](docs/screenshot/shipping_results.png)
+
+4. エージェントが結果を取り込みます。注文は `shipped` になり、顧客に追跡番号と返品リンクが送られます。`errors` に修正が必要な行が返ります。
+
+```bash
+npm run admin -- shipping importResults '{"key":"imports/results.csv"}' --dry-run --profile shop-ops
+npm run admin -- shipping importResults '{"key":"imports/results.csv"}' --profile shop-ops
+```
+
+### 6. テストステージを削除する
+
+```bash
+npm run destroy -- --stage dev --profile sec-ec-setup
+```
+
+SES の ID と CDK のヘルパー用ロググループはスタックの管理外に残ります。[ec-setup スキル](./skills/ec-setup/SKILL.md) の「Remove a non-production stage」を参照してください。
+
 ## AWS アカウントと IAM
 
 すべてのリソースは `us-east-1` に `sec-ec-<stage>` の名前で作られます。使う認証情報は2種類で、混ぜないでください。
