@@ -2,7 +2,13 @@
 
 [日本語](./README.ja.md)
 
+[![npm](https://img.shields.io/npm/v/dsh-secure-ec-harness.svg)](https://www.npmjs.com/package/dsh-secure-ec-harness)
+[![CI](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 A guest-checkout e-commerce template designed to **minimize retention of customer personal data** and be **operated by an AI agent instead of an admin panel**. AWS CDK infrastructure, Lambda functions and agent skills; payments by Stripe Checkout.
+
+Install as a DeepSeek Harness plugin: `dsh plugin --profile headless add dsh-secure-ec-harness` (or from GitHub: `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness`).
 
 > [!WARNING]
 > Early version, provided without warranty. It handles real money and personal data: review it, test it in a sandbox and get legal and tax advice before selling. DeepSeek Harness itself is a developer preview that states it is not production ready. This project is not affiliated with DeepSeek, Stripe or AWS.

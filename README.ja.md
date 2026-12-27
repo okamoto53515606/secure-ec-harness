@@ -2,7 +2,13 @@
 
 [English](./README.md)
 
+[![npm](https://img.shields.io/npm/v/dsh-secure-ec-harness.svg)](https://www.npmjs.com/package/dsh-secure-ec-harness)
+[![CI](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 **顧客の個人情報の保持を最小限にし**、**管理画面の代わりに AI エージェントが運用する**、ゲスト注文専用の EC テンプレートです。AWS CDK の基盤、Lambda 関数、エージェント用スキルで構成し、決済は Stripe Checkout を使います。
+
+DeepSeek Harness のプラグインとして導入: `dsh plugin --profile headless add dsh-secure-ec-harness`（GitHub からは `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness`）。
 
 > [!WARNING]
 > 初期バージョンで、無保証です。実際のお金と個人情報を扱うため、販売前にご自身で確認し、サンドボックスで試し、法務・税務の専門家に相談してください。DeepSeek Harness 自体も「本番向けではない」と明記した開発者プレビューです。本プロジェクトは DeepSeek、Stripe、AWS とは無関係です。
