@@ -61,15 +61,78 @@ npm run deploy              # CDK、PITR、サンドボックスキー、スキ�
 
 費用: アクセスがなくても、AWS WAF、KMS、Secrets Manager に少額の月額固定費がかかります。
 
-### 対応エージェント
+## AWS アカウントと IAM
 
-スキルは `skills/` にあり、`.agents/skills` と `.claude/skills` からリンクしています。これらを読むエージェントは、clone しただけで認識します。DeepSeek Harness 0.3.x にはプラグインとしても導入できます。
+すべてのリソースは `us-east-1` に `sec-ec-<stage>` の名前で作られます。使う認証情報は2種類で、混ぜないでください。
+
+| 使う人 | 用意するもの |
+|---|---|
+| セットアップする人 | 一度だけの CDK ブートストラップ用の管理者認証情報と、`stripe:setup`・`deploy`・`destroy`・`admin -- setup status` 用のセットアップ専用 IAM ユーザー（またはロール）。終わったら無効化・削除し、**エージェントには渡さない** |
+| エージェント（日常運営） | 専用の IAM ユーザーは不要。`shop-ops` プロファイルで `sec-ec-<stage>-ops` を一時認証情報で assume する |
+| 出荷ファイルを扱う人 | 自分の IAM ユーザーに `ops` と `shipper` への `sts:AssumeRole` と MFA デバイス。プロファイル `shop-shipper` |
+
+セットアップ用ユーザーにはスタックをデプロイする権限（CloudFormation、IAM（CDK が作るロール用の `iam:PassRole` を含む）、Lambda、S3、CloudFront、WAFv2、DSQL、EventBridge、SES、Secrets Manager、KMS、SQS、SSM、CloudWatch Logs）が必要です。いちばん簡単なのは、セットアップ時だけ使う `AdministratorAccess` の IAM ユーザーです。権限を絞る場合は、CDK ブートストラップのロールを assume でき、スクリプトが直接呼ぶ API（`sts:GetCallerIdentity`、`cloudformation:DescribeStacks`、`secretsmanager:GetSecretValue`、`secretsmanager:PutSecretValue`、`sesv2:GetEmailIdentity`、`sesv2:CreateEmailIdentity`、`dsql:UpdateCluster`、`sec-ec-<stage>-admin-setup` への `lambda:InvokeFunction`）を許可し、Stripe API へ HTTPS で出られるようにします。
+
+人の IAM ユーザーに付ける日常運営用のポリシーはこれだけです（`shop-shipper` を使う人は MFA デバイスを登録します）:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "sts:AssumeRole",
+    "Resource": [
+      "arn:aws:iam::<account>:role/sec-ec-dev-ops",
+      "arn:aws:iam::<account>:role/sec-ec-dev-shipper"
+    ]
+  }]
+}
+```
+
+ロールの信頼ポリシーはアカウントルートを信頼するため、実質の制限はこのポリシーと MFA です。あとは `skills/ec-setup/SKILL.md` の「Operator accounts」のとおりプロファイルを作り、エージェントでフォルダを開きます。
+
+## 対応エージェント
+
+スキルは `skills/` の Markdown で、ルールは `AGENTS.md` にあります。DeepSeek Harness 以外ではプラグインは不要です。
+
+### DeepSeek Harness（dsh）
+
+必要なもの: dsh 0.3.x（プラグインが `engines.dsh: ">=0.3.0-rc.5 <0.4.0"` を宣言するため、0.4 系は拒否されます）、Node.js 24.22.3 以上（または 26.13.1 以上。dsh 0.3.0-rc.5 の要件）、pnpm（`dsh plugin` は pnpm に転送されます）。
 
 ```bash
+npm install -g @deepseek-ai/dsh@0.3.0-rc.5      # または pnpm add -g @deepseek-ai/dsh@0.3.0-rc.5
 dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 ```
 
-dsh は clone したショップのフォルダで起動します。プラグインがスキル（プロバイダー名 `secure-ec`）を登録し、スキルはそのフォルダで `npm run admin` を実行します。
+モデルを設定します（`DEEPSEEK_API_KEY` 環境変数、または dsh の設定画面 `Settings -> Models` に API キーを保存。詳しくは [DeepSeek Harness のリポジトリ](https://github.com/deepseek-ai/deepseek-harness) を参照）。clone したショップのフォルダで起動します:
+
+```bash
+cd secure-ec-harness
+dsh --profile headless "出荷待ちを確認して"
+```
+
+プラグインがスキルをプロバイダー名 `secure-ec` で登録し、スキルはそのフォルダで `npm run admin` を実行します。GitHub からのプラグイン導入は確認中です（[docs/TODO.md](./docs/TODO.md)）。
+
+### 他のハーネス
+
+| ハーネス | 開始方法 |
+|---|---|
+| VS Code（GitHub Copilot） | clone したフォルダを開く。`AGENTS.md` を読み、`.agents/skills` からスキルを読み込みます |
+| Claude Code | clone したフォルダを開く。`.claude/skills` からスキルを読み込みます。`AGENTS.md` にも従うよう指示してください |
+| `AGENTS.md` を読むエージェント（例: Codex） | clone したフォルダを開く。`.agents/skills` を自動で読まない場合は `skills/<name>/SKILL.md` を指定します |
+| その他のエージェント | clone したフォルダを開き、`AGENTS.md` と該当する `skills/<name>/SKILL.md` を読むよう指示します |
+
+管理コマンドはすべて `--profile shop-ops` と `--dry-run` に対応し、承認ルールは `AGENTS.md` にあります。ハーネスに承認画面がない場合は、ドライランの結果と承認を人が確認してください。
+
+## Stripe: まずサンドボックス、その後本番
+
+- まず Stripe のテストモードで始めます。`.env` にはサンドボックスキー（`sk_test_...`）だけを入れます。`deploy` は非本番ステージではサンドボックスキーだけを Secrets Manager に保存し、本番キーは保存しません。`stripe:setup` は渡されたキーのモードに EventBridge のイベント宛先を作ります。
+- サンドボックスで一通り試します: テストカード `4242 4242 4242 4242` で注文、キャンセル（返金）、出荷と返品、メールのリンク。返金は `--apply` を付けるまでドライランです。本番と同じように承認してください。
+- Stripe のテストと本番は別環境です。サンドボックスキーで作ったイベント宛先は本番モードには存在しません。本番化するときは、人が本番キーを環境変数で指定して（`.env` より優先されます）`stripe:setup` を `prod` に対して実行し、そのあと `npm run deploy -- --stage prod` を実行します。`prod` ステージは削除保護が有効で、削除時にリソースを残し、人の承認が必要です。
+- 本番キーを `.env` に入れないでください。人が Stripe の**制限付き**本番キー（Checkout Sessions write、PaymentIntents write、Refunds write、Disputes read）を Secrets Manager の `StripeSecretArn` に直接登録します。AI はキーを見ません。
+- 本番決済の前に、Stripe Dashboard で二段階認証を有効にし、Radar のルールを確認し、事業者情報を入力します。
+- 本番の店舗はデータベースと設定が別の `prod` ステージです。商品と送料を登録し直し、画面を公開し、SES のドメイン検証（SPF、DKIM、DMARC）を行います。
+- 詳しい手順は `skills/ec-setup/SKILL.md` の「Go live」にあります（`.env` の削除を含む）。
 
 ## セキュリティの考え方
 

@@ -61,15 +61,78 @@ Daily operations by the agent use the `shop-ops` profile, not deploy credentials
 
 Costs: AWS WAF, KMS and Secrets Manager have small fixed monthly charges even without traffic.
 
-### Agents
+## AWS account and IAM
 
-Skills live in `skills/` and are linked from `.agents/skills` and `.claude/skills`, so agents that read those folders find them in a clone. For DeepSeek Harness 0.3.x you can also install the package as a plugin:
+All resources are created in `us-east-1` with the `sec-ec-<stage>` prefix. Two credential sets are used; do not mix them.
+
+| Who | What to prepare |
+|---|---|
+| Person setting up | Admin AWS credentials for the one-time CDK bootstrap, and a setup-only IAM user (or role) for `stripe:setup`, `deploy`, `destroy` and `admin -- setup status`. Disable or delete it after setup; **never give it to an agent** |
+| Agent (daily operations) | No IAM user of its own. It assumes `sec-ec-<stage>-ops` with temporary credentials under the `shop-ops` profile |
+| Person handling shipments | Their own IAM user with `sts:AssumeRole` for the `ops` and `shipper` roles, plus an MFA device; profile `shop-shipper` |
+
+The setup user needs permission to deploy the stack (CloudFormation, IAM including `iam:PassRole` for the roles CDK creates, Lambda, S3, CloudFront, WAFv2, DSQL, EventBridge, SES, Secrets Manager, KMS, SQS, SSM and CloudWatch Logs). The simplest choice is an IAM user with `AdministratorAccess` used only during setup. A narrower user needs `sts:AssumeRole` on the CDK bootstrap roles and the API calls the scripts make directly: `sts:GetCallerIdentity`, `cloudformation:DescribeStacks`, `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue`, `sesv2:GetEmailIdentity`, `sesv2:CreateEmailIdentity`, `dsql:UpdateCluster`, `lambda:InvokeFunction` on `sec-ec-<stage>-admin-setup`, and HTTPS access to the Stripe API.
+
+The daily IAM policy for the person's user is only this (add an MFA device for `shop-shipper`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": "sts:AssumeRole",
+    "Resource": [
+      "arn:aws:iam::<account>:role/sec-ec-dev-ops",
+      "arn:aws:iam::<account>:role/sec-ec-dev-shipper"
+    ]
+  }]
+}
+```
+
+The roles trust the account root, so this policy and MFA are what limits who can assume them. Create the profiles as described in [`skills/ec-setup/SKILL.md`](./skills/ec-setup/SKILL.md) ("Operator accounts"), then open the folder in your agent.
+
+## Agents
+
+Skills live in `skills/` as plain Markdown; `AGENTS.md` holds the rules for every agent. No plugin is needed outside DeepSeek Harness.
+
+### DeepSeek Harness (dsh)
+
+Requirements: dsh 0.3.x (the plugin declares `engines.dsh: ">=0.3.0-rc.5 <0.4.0"`, so 0.4 pre-releases are rejected), Node.js 24.22.3+ (or 26.13.1+), which dsh 0.3.0-rc.5 requires, and `pnpm` (the `dsh plugin` command forwards to pnpm).
 
 ```bash
+npm install -g @deepseek-ai/dsh@0.3.0-rc.5      # or pnpm add -g @deepseek-ai/dsh@0.3.0-rc.5
 dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 ```
 
-Run dsh in the cloned shop folder: the plugin registers the skills (provider `secure-ec`), and the skills run `npm run admin` inside that folder.
+Configure a model: set `DEEPSEEK_API_KEY`, or save an API key in dsh's settings (`Settings -> Models`); see the [DeepSeek Harness repository](https://github.com/deepseek-ai/deepseek-harness). Then start dsh in the cloned shop folder:
+
+```bash
+cd secure-ec-harness
+dsh --profile headless "what needs shipping?"
+```
+
+The plugin registers the skills under provider name `secure-ec`, and the skills run `npm run admin` inside that folder. Installing the plugin from GitHub is still being verified (see [docs/TODO.md](./docs/TODO.md)).
+
+### Other harnesses
+
+| Harness | How to start |
+|---|---|
+| VS Code (GitHub Copilot) | Open the cloned folder. It reads `AGENTS.md` and loads skills from `.agents/skills` |
+| Claude Code | Open the cloned folder; it loads skills from `.claude/skills`. Ask it to follow `AGENTS.md` too |
+| Agents that read `AGENTS.md` (for example Codex) | Open the cloned folder; point the agent at `skills/<name>/SKILL.md` if it does not load `.agents/skills` itself |
+| Any other agent | Open the cloned folder and ask it to read `AGENTS.md` and the relevant `skills/<name>/SKILL.md` |
+
+Every admin command uses `--profile shop-ops` and supports `--dry-run`; the approval rules are in `AGENTS.md`. If your harness has no approval prompts, check dry-run output and approvals yourself.
+
+## Stripe: sandbox first, then live
+
+- Start with Stripe test mode. `.env` holds only a sandbox key (`sk_test_...`); `deploy` copies a sandbox key to Secrets Manager for non-production stages and never a live key. `stripe:setup` creates the EventBridge event destination in the mode of the key it is given.
+- In the sandbox, try the whole flow: an order with test card `4242 4242 4242 4242`, a cancellation (refund), shipment and a return, and the links in the mail. Refunds are dry runs unless `--apply` is given; approve them as you would in production.
+- Stripe test and live are separate environments: a destination created with a sandbox key does not exist in live mode. To go live, a person runs `stripe:setup` for `prod` with a live key supplied as an environment variable (it takes precedence over `.env`), then `npm run deploy -- --stage prod`. The `prod` stage enables deletion protection, retains resources on removal and needs human approval.
+- Never put a live key in `.env`. A person registers a Stripe **restricted** live key (Checkout Sessions write, PaymentIntents write, Refunds write, Disputes read) directly in the `StripeSecretArn` secret; the AI never sees the key.
+- In the Stripe Dashboard, enable two-factor authentication, review Radar rules and complete the business details before taking live payments.
+- The live shop is a separate `prod` stage with its own database and config: register products and shipping rates again, publish the storefront, and verify the SES domain (SPF, DKIM, DMARC).
+- The full checklist is in [`skills/ec-setup/SKILL.md`](./skills/ec-setup/SKILL.md) ("Go live"), including removing `.env` from the operator's machine.
 
 ## Security model
 
