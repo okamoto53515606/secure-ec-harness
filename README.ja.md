@@ -113,7 +113,7 @@ cd secure-ec-harness
 dsh --profile headless "出荷待ちを確認して"
 ```
 
-プラグインがスキルをプロバイダー名 `secure-ec` で登録し、スキルはそのフォルダで `npm run admin` を実行します。GitHub からのプラグイン導入は確認中です（[docs/TODO.md](./docs/TODO.md)）。
+プラグインがスキルをプロバイダー名 `secure-ec` で登録し、スキルはそのフォルダで `npm run admin` を実行します。GitHub から `headless` プロファイルへ導入できます（dsh 0.3.0-rc.5 で確認済み）。導入後はプロファイルの `package.json` に `dsh-secure-ec-harness` が入ります。
 
 ### 他のハーネス
 

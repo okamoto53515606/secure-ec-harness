@@ -113,7 +113,7 @@ cd secure-ec-harness
 dsh --profile headless "what needs shipping?"
 ```
 
-The plugin registers the skills under provider name `secure-ec`, and the skills run `npm run admin` inside that folder. Installing the plugin from GitHub is still being verified (see [docs/TODO.md](./docs/TODO.md)).
+The plugin registers the skills under provider name `secure-ec`, and the skills run `npm run admin` inside that folder. It installs from GitHub into the `headless` profile (verified with dsh 0.3.0-rc.5); after installation the profile's `package.json` lists `dsh-secure-ec-harness`.
 
 ### Other harnesses
 

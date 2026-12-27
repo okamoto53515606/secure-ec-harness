@@ -43,6 +43,6 @@ Exit criteria: from human instructions, AI can register a product through to imp
 
 - [x] Security review, secret scan, and CI configuration. The first CI run passed after the first push.
 - [x] English and Japanese READMEs, SECURITY.md, and disclaimer.
-- [ ] Publish the dsh plugin. Local plugin loading is verified and the `dsh-plugin` topic is set; installation from GitHub remains to be verified after publication.
+- [x] Publish the dsh plugin. Local plugin loading is verified and the `dsh-plugin` topic is set. On 2026-12-27 `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness` succeeded with dsh 0.3.0-rc.5 in an isolated DSH_HOME: the plugin is added to the headless bundles and appears in `--dump-config` as `secure-ec-skills`. Running a task through the plugin with a model remains part of M3.
 
 Exit criteria: a new environment can be set up using the README alone.
