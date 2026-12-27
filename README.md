@@ -225,6 +225,12 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.5      # or pnpm add -g @deepseek-ai/ds
 dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 ```
 
+Or install the published npm package (`dsh-secure-ec-harness`):
+
+```bash
+dsh plugin --profile headless add dsh-secure-ec-harness
+```
+
 Configure a model: set `DEEPSEEK_API_KEY`, or save an API key in dsh's settings (`Settings -> Models`); see the [DeepSeek Harness repository](https://github.com/deepseek-ai/deepseek-harness). Then start dsh in the cloned shop folder:
 
 ```bash
@@ -232,7 +238,7 @@ cd secure-ec-harness
 dsh --profile headless "what needs shipping?"
 ```
 
-The plugin registers the skills under provider name `secure-ec`, and the skills run `npm run admin` inside that folder. It installs from GitHub into the `headless` profile (verified with dsh 0.3.0-rc.5); after installation the profile's `package.json` lists `dsh-secure-ec-harness`.
+The plugin registers the skills under provider name `secure-ec`, and the skills run `npm run admin` inside that folder. It installs from GitHub or npm (`dsh-secure-ec-harness`) into the `headless` profile (verified with dsh 0.3.0-rc.5); after installation the profile's `package.json` lists `dsh-secure-ec-harness`.
 
 ### Other harnesses
 

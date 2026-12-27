@@ -225,6 +225,12 @@ npm install -g @deepseek-ai/dsh@0.3.0-rc.5      # または pnpm add -g @deepsee
 dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 ```
 
+npm に公開したパッケージ（`dsh-secure-ec-harness`）からも導入できます:
+
+```bash
+dsh plugin --profile headless add dsh-secure-ec-harness
+```
+
 モデルを設定します（`DEEPSEEK_API_KEY` 環境変数、または dsh の設定画面 `Settings -> Models` に API キーを保存。詳しくは [DeepSeek Harness のリポジトリ](https://github.com/deepseek-ai/deepseek-harness) を参照）。clone したショップのフォルダで起動します:
 
 ```bash
@@ -232,7 +238,7 @@ cd secure-ec-harness
 dsh --profile headless "出荷待ちを確認して"
 ```
 
-プラグインがスキルをプロバイダー名 `secure-ec` で登録し、スキルはそのフォルダで `npm run admin` を実行します。GitHub から `headless` プロファイルへ導入できます（dsh 0.3.0-rc.5 で確認済み）。導入後はプロファイルの `package.json` に `dsh-secure-ec-harness` が入ります。
+プラグインがスキルをプロバイダー名 `secure-ec` で登録し、スキルはそのフォルダで `npm run admin` を実行します。GitHub または npm（`dsh-secure-ec-harness`）から `headless` プロファイルへ導入できます（dsh 0.3.0-rc.5 で確認済み）。導入後はプロファイルの `package.json` に `dsh-secure-ec-harness` が入ります。
 
 ### 他のハーネス
 
