@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# secure-ec-harness
+node_modules/
+cdk.out/
+config/*
+!config/example.json
+.env.*

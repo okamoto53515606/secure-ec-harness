@@ -1,0 +1,14 @@
+{
+  "shopName": "My Shop",
+  "senderEmail": "",
+  "returnDays": 10,
+  "cancelDays": 10,
+  "maxQtyPerItem": 10,
+  "maxTotalJpy": 500000,
+  "maxTotalUsd": 500000,
+  "apiRateLimit": 100,
+  "wafChallenge": true,
+  "shipperRequiresMfa": true,
+  "stripeEventSourceName": "",
+  "siteUrl": ""
+}

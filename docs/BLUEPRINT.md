@@ -1,104 +1,104 @@
 # secure-ec-harness Blueprint (v1)
 
-ゲスト注文専用の、AI が運用するサーバーレス EC テンプレート。[TODO](./TODO.md) とあわせて使う。
+A serverless, guest-checkout e-commerce template operated by AI. See also [TODO](./TODO.md).
 
-## 1. 原則（優先順）
+## 1. Principles, in priority order
 
-1. **個人情報を自社の AWS に残さない。** 保管は Stripe に任せる。
-2. **LLM に個人情報と秘密情報を渡さない。**
-3. **LLM ファースト運用。** 管理画面は持たず、スキルと管理 Lambda で操作する。
-4. **最小構成。** 迷った機能は作らない。
+1. **Minimize retention of personal information in the shop's AWS environment.** Use Stripe for long-term storage.
+2. **Do not expose personal information or secrets to the LLM.**
+3. **LLM-first operations.** Use skills and administrative Lambda functions instead of an admin UI.
+4. **Keep the system minimal.** Omit features unless they are needed.
 
-「個人情報を残さない」は、責任がなくなるという意味ではない。Stripe 上のデータの管理責任は事業者にある。
+Minimizing retention does not remove the merchant's responsibility for data held by Stripe or the temporary data described below.
 
-## 2. スコープ
+## 2. Scope
 
-**対象**: 物理商品、ゲスト注文、Stripe の即時売上（カード・ウォレット）、日本語と英語、JPY と USD、日本と EU・英国以外の指定国。
+**Included:** physical goods, guest checkout, immediate Stripe capture for cards and wallets, Japanese and English, JPY and USD, and Japan plus selected countries outside the EU and UK.
 
-**対象外（v1）**
+**Excluded from v1:**
 
-- 会員登録、ログイン、注文履歴、ポイント、お気に入り、レビュー
-- コンビニ払い・銀行振込・後払い、与信と後日売上、定期購入
-- 管理画面
-- 注文後の内容変更、部分キャンセル、部分返品、交換
-- デジタル商品、予約販売、複数倉庫
-- 個人単位のマーケティング（メルマガ、カゴ落ち通知など）
-- EU・英国への販売、日英以外の言語
-- フロント画面（スキルを使って AI が作る。テンプレートには含めない）
+- Accounts, login, order history, points, favorites, and reviews.
+- Convenience-store, bank-transfer and deferred payments; authorization followed by later capture; subscriptions.
+- An administrative UI.
+- Order edits, partial cancellations, partial returns, and exchanges.
+- Digital goods, preorders, and multiple warehouses.
+- Individual-level marketing, including newsletters and abandoned-cart messages.
+- Sales to the EU and UK, and languages other than Japanese and English.
+- A storefront design: an AI creates it using the skill; it is not included in the template.
 
-## 3. 構成
+## 3. Architecture
 
-リージョンはすべて `us-east-1`。
+All regional resources use `us-east-1`.
 
 ```mermaid
 flowchart LR
-  B[購入者] --> CF[CloudFront + WAF]
-  CF --> S3[(S3 静的サイト)]
-  CF -->|OAC| API[公開 Lambda]
+  B[Customer] --> CF[CloudFront + WAF]
+  CF --> S3[(S3 static site)]
+  CF -->|OAC| API[Public Lambda]
   API --> DB[(Aurora DSQL)]
   API --> ST[Stripe Checkout]
   B --> ST
-  ST -->|イベント| EB[EventBridge]
-  EB --> EV[イベント Lambda]
+  ST -->|Events| EB[EventBridge]
+  EB --> EV[Event Lambda]
   EV --> DB
-  EV --> M[メール Lambda] --> SES[SES]
-  H[AI ハーネス] -->|IAM Invoke| AD[管理 Lambda]
+  EV --> M[Mail Lambda] --> SES[SES]
+  H[AI harness] -->|IAM Invoke| AD[Admin Lambda]
   AD --> DB
   AD --> ST
 ```
 
-- 実装は TypeScript、AWS CDK、Node.js 24。
-- DSQL への接続は IAM 認証。VPC は使わない。
-- リソース名は `sec-ec-` で始め、同じアカウントの他システムと分ける。
+- Implemented in TypeScript with AWS CDK and Node.js 24.
+- Aurora DSQL connections use IAM authentication; no VPC is used.
+- Resource names begin with `sec-ec-` to separate them from other systems in the same account.
 
-## 4. 個人情報の扱い
+## 4. Personal information
 
-| 場所 | 入るもの | 対策 |
+| Location | Data | Controls |
 |---|---|---|
-| Stripe | 氏名、住所、メール、電話、注文内容 | 長期保管先。2要素認証、制限付き API キー |
-| DSQL | 個人情報なし | 注文データは取引完了の30日後に削除。PITR は7日 |
-| SES | 送信時の宛先 | 開封・クリック追跡は無効。抑制リストの扱いを手順化 |
-| 出荷 CSV（S3） | 氏名、住所、電話 | KMS 暗号化、1日で失効するライフサイクル（実削除は最大約2日） |
-| ログ | IP アドレス（WAF） | 本文・メール・トークンを出力しない。保持14日 |
-| LLM | 個人情報なし | 管理 Lambda は個人情報を返さない |
+| Stripe | Name, address, email, phone, and order details | Long-term storage; two-factor authentication and restricted API keys |
+| DSQL | No personal information intended | Delete order data 30 days after the transaction closes; seven-day PITR |
+| SES | Recipient address during sending | Disable open and click tracking; document suppression-list handling |
+| Shipping CSV in S3 | Name, address, and phone | KMS encryption and one-day lifecycle expiration; actual deletion may take longer. Only the `shipper` role can read exports |
+| Logs | IP addresses in WAF logs | Do not log bodies, email addresses, or tokens; retain for 14 days |
+| LLM | No personal information intended | Admin Lambda functions do not return personal information |
 
-購入者の自由記述欄は作らない（返品理由はコード選択）。個人情報の混入とプロンプトインジェクションを防ぐ。
+Do not provide customer free-text fields; return reasons are selected from codes. This reduces personal-information exposure and prompt-injection risk.
 
-## 5. 注文と状態
+## 5. Orders and states
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending_payment: Checkout 作成（在庫仮押さえ）
-  pending_payment --> [*]: 期限切れ（解放して削除）
-  pending_payment --> paid: 決済完了
-  paid --> cancelled: 購入者（10日以内）または店舗
-  paid --> preparing: 出荷データ作成
-  preparing --> cancelled: 店舗のみ
-  preparing --> shipped: 出荷実績反映
-  shipped --> return_requested: 購入者（期限内）
-  return_requested --> returned: 返品確認と返金
-  return_requested --> shipped: 返品却下
+  [*] --> pending_payment: Create Checkout and reserve stock
+  pending_payment --> [*]: Expire, release stock, and delete
+  pending_payment --> paid: Payment completed
+  paid --> cancelled: Customer within 10 days, or merchant
+  paid --> preparing: Create shipping data
+  preparing --> cancelled: Merchant only
+  preparing --> shipped: Import shipment results
+  shipped --> return_requested: Customer within deadline
+  return_requested --> returned: Confirm return and refund
+  return_requested --> shipped: Reject return
 ```
 
-| 状態 | 表示名 | 遷移時の処理 |
+| State | Meaning | Action on transition |
 |---|---|---|
-| `pending_payment` | 決済待ち | Checkout の期限は30分 |
-| `paid` | 受注済 | 受注メール（キャンセル URL） |
-| `cancelled` | 出荷前キャンセル | 全額返金、在庫戻し、メール |
-| `preparing` | 出荷準備中 | 購入者キャンセル不可 |
-| `shipped` | 出荷済 | 出荷メール（返品 URL、追跡番号） |
-| `return_requested` | 返品受付 | 返送先の案内メール |
-| `returned` | 返品 | 全額返金、メール。在庫戻しは人が判断 |
+| `pending_payment` | Awaiting payment | Checkout expires after approximately 30 minutes |
+| `paid` | Order received | Send order email with cancellation link |
+| `cancelled` | Cancelled before shipment | Full refund, restore stock, and send email |
+| `preparing` | Preparing shipment | Customer cancellation is no longer available |
+| `shipped` | Shipped | Send shipping email with return link and tracking number |
+| `return_requested` | Return requested | Send return instructions |
+| `returned` | Returned | Full refund and email; a person decides whether to restock |
 
-- 遷移は「現在の状態が一致する場合だけ更新」とし、競合時は再試行する。
-- 返品期限は出荷から10日が初期値で、設定で変更できる。
-- **取引完了日** `closed_at` は、キャンセル日、返金日、または返品期限の満了日。返品を却下した注文は `shipped` に戻る。
-- 状態・追跡番号・日付は Stripe の PaymentIntent の metadata にも記録する。
-- 長期の分析には、個人情報のない日次集計 `sales_daily` を残す。
+- State transitions update only when the current state matches; retry concurrency conflicts.
+- The default return deadline is 10 days after shipment and is configurable.
+- **Transaction close date** `closed_at` is the cancellation date, refund date, or expiry of the return deadline. A rejected return moves back to `shipped`.
+- Status, tracking details, and dates are also recorded in Stripe PaymentIntent metadata.
+- Retain `sales_daily` aggregates without direct personal information for long-term analysis.
 
-## 6. データモデル
+## 6. Data model
 
-| テーブル | 主な列 |
+| Table | Main columns |
 |---|---|
 | `products` | sku, name_ja, name_en, price_jpy, price_usd, active |
 | `inventory` | sku, on_hand, reserved |
@@ -107,30 +107,29 @@ stateDiagram-v2
 | `order_items` | order_id, sku, qty, unit_price |
 | `action_tokens` | token_hash, order_id, type, expires_at, used_at |
 | `mail_outbox` | order_id, type, attempts, sent_at |
-| `stripe_events` | event_id, processed_at |
 | `audit_log` | at, actor, action, order_no |
 | `sales_daily` | date, sku, country, currency, qty, amount |
 
-DSQL は1トランザクションで3,000行まで、DDL は1文まで。削除は分割して行う。
+DSQL limits a transaction to 3,000 modified rows and one DDL statement. Delete in batches. Duplicate Stripe events are handled by conditional state transitions rather than an event-record table.
 
-## 7. 公開 API
+## 7. Public API
 
-すべて `POST`。静的サイトと API は同一オリジンとし、CORS は許可しない。
+All endpoints use `POST`. The static site and API share an origin; CORS is not enabled.
 
-| パス | 入力 | 出力 |
+| Path | Input | Output |
 |---|---|---|
 | `/api/checkout` | country, currency, locale, items[{sku, qty}], requestId | checkoutUrl |
 | `/api/action/lookup` | token | type, orderNo, items, status, expiresAt |
 | `/api/action/execute` | token, reasonCode | status |
 
-- 価格と送料はサーバー側だけで決める。配送先の国は先に選ばせ、Checkout の配送先もその国に限定する。
-- クライアントは本文の SHA-256 を `x-amz-content-sha256` に付ける（OAC の要件。防御策ではない）。
-- トークンは256ビットの乱数。URL の `#` 以降に置き、DB にはハッシュだけを保存する。
-- メールのリンクは確認画面を開くだけで、ボタン操作で確定する。
+- Prices and shipping fees are determined server-side. The customer selects the destination country first, and Checkout is restricted to that country.
+- The client sends the request-body SHA-256 in `x-amz-content-sha256`, as required by OAC; this is not an abuse-prevention control.
+- Action tokens are 256-bit random values placed after `#` in the URL. Only their hashes are stored in the database.
+- Opening an email link only shows a confirmation screen; a button must be pressed to execute the action.
 
-## 8. 管理 Lambda の I/F
+## 8. Admin Lambda interface
 
-呼び出しは IAM 認証の `lambda:InvokeFunction` のみ。
+Functions are invoked only through IAM-authenticated `lambda:InvokeFunction`.
 
 ```jsonc
 // request
@@ -139,83 +138,88 @@ DSQL は1トランザクションで3,000行まで、DDL は1文まで。削除�
 { "ok": true, "data": {}, "error": null } // error: { "code": "...", "message": "..." }
 ```
 
-| 関数 | action | 備考 |
+| Function | Actions | Notes |
 |---|---|---|
-| `admin-setup` | migrate, status | スキーマと DB ロールの作成 |
-| `admin-query` | sql | 読取専用ロール、`reporting` ビューのみ、件数上限 |
-| `admin-catalog` | upsertProduct, adjustStock, setShippingRate, publishCatalog | 公開用 `catalog.json` を出力 |
-| `admin-order` | cancel, confirmReturn, rejectReturn, resendMail | 返金を伴う操作は人の承認が必須 |
-| `admin-shipping` | export, importResults | 個人情報と URL は返さず、キーと件数だけ返す |
+| `admin-setup` | migrate, status | Create schema and database roles |
+| `admin-query` | sql | Read-only role, `reporting` views only, row limit |
+| `admin-catalog` | upsertProduct, adjustStock, setShippingRate, publishCatalog | Publish `catalog.json` |
+| `admin-order` | cancel, confirmReturn, rejectReturn, resendMail | Actions involving refunds require human approval |
+| `admin-shipping` | export, importResults | Return keys and counts, not personal information or URLs |
 
-承認は v1 ではハーネスの承認プロンプトと `dryRun` に頼る。
+In v1, approval relies on harness prompts and `dryRun`.
 
-**出荷の流れ**
+**Shipping workflow:**
 
-1. AI が `export` を実行する。対象は `preparing` に変わり、CSV が S3 に出力される。
-2. 人が自分の権限でダウンロードする（`scripts/` を用意）。
-3. 人が実績 CSV（`order_no, carrier, tracking_number` の3列のみ）をアップロードする。
-4. AI が `importResults` を実行する。
+1. The AI runs `export`; orders move to `preparing` and a CSV is written to S3.
+2. A person downloads it using their own permissions and the provided script.
+3. A person uploads a results CSV containing only `order_no`, `carrier`, and `tracking_number`.
+4. The AI runs `importResults`.
 
-CSV の数式インジェクションは出力時に無害化する。
+Neutralize spreadsheet formula injection in exported CSV cells.
 
-## 9. セキュリティ対策
+## 9. Security controls
 
-- **WAF**: AWS マネージドルール、IP レピュテーション、`/api/*` のレート制限、Challenge（方式は要検証）。Bot Control は任意。
-- **不正注文**: Stripe Radar、1注文の数量と金額の上限、`requestId` による冪等化。
-- **イベント**: 公開 Webhook は持たない。EventBridge の input transformer で ID と種類だけを Lambda に渡し、内容は Stripe から取り直す。
-- **秘密情報**: Secrets Manager に保管する。本番の制限付きキーは人が直接登録し、AI が読める場所に置かない。
-- **DB**: Lambda ごとに DB ロールを分ける。
-- **供給網**: 依存を最小にし、lockfile 固定、`npm audit`、シークレットスキャンを CI で実行する。
+- **WAF:** AWS managed rules, IP reputation, `/api/*` rate limiting, and browser Challenge. After an API returns 202, the storefront opens `/waf/challenge.html` in a hidden iframe to obtain a token. That path omits CSP because CSP blocks the challenge page. Selected headers and the query string are redacted from blocked-request logs. Bot Control is optional.
+- **Payments:** Checkout restricts payment methods with `allowed_payment_method_types: ['card']` for immediate capture.
+- **Email:** Retry failures up to 10 times with exponential backoff; leave mail queued while the sender is not configured.
+- **Fraud:** Stripe Radar, per-order quantity and amount limits, and `requestId` idempotency.
+- **Events:** No public webhook. EventBridge's input transformer passes only IDs and event types to Lambda, which retrieves the object again from Stripe.
+- **Secrets:** Store in Secrets Manager. A person registers restricted live keys directly; the AI must not have access to them.
+- **Database:** Separate database roles by Lambda function.
+- **Supply chain:** Minimize dependencies, pin the lockfile, and run `npm audit` and secret scanning in CI.
 
-### IAM ロール
+### IAM roles
 
-| ロール | 使う人 | 権限 |
+| Role | User | Permissions |
 |---|---|---|
-| deploy | AI（人の承認つき） | CDK デプロイ |
-| ops | AI（日常運用） | 管理 Lambda の実行、サイトの更新、キャッシュ削除 |
-| shipper | 人 | 出荷 CSV の取得、実績 CSV の登録 |
+| deploy | AI with human approval | CDK deployment |
+| ops | AI for daily operations | Invoke admin Lambdas, update site, invalidate cache, and read WAF counts |
+| shipper | Human with MFA | Download shipping CSVs and upload results |
 
-ハーネスに管理者権限を渡すと分離は効かない。本番の日常運用では ops の認証情報だけを渡す。
+The shipping bucket policy denies export reads to principals other than `shipper`, including administrators. Separation is effective only when the AI runs under a separate OS user or container with temporary ops credentials only. Do not expose raw WAF logs to the AI. Administrators can still change policies.
 
-## 10. スキル
+## 10. Skills
 
-`skills/<name>/SKILL.md` を本体とし、`dsh/` は薄いプラグイン包装にする。
+`skills/<name>/SKILL.md` is the primary format; `dsh/` provides a thin plugin wrapper.
 
-| スキル | 業務 |
+| Skill | Purpose |
 |---|---|
-| `ec-setup` | 初期設定、デプロイ |
-| `ec-db-schema` | DB 定義と参照 SQL |
-| `ec-storefront` | フロント画面と法定ページの作成 |
-| `ec-catalog-stock` | 商品登録、在庫確認 |
-| `ec-orders` | 受注確認、キャンセル、返品 |
-| `ec-shipping` | 出荷データ作成、実績反映 |
-| `ec-marketing` | 匿名集計による分析 |
-| `ec-incident` | 障害と不正への対応、キーの交換 |
+| `ec-setup` | Initial setup and deployment |
+| `ec-db-schema` | Database definition and read-only SQL |
+| `ec-storefront` | Create the storefront and legal pages |
+| `ec-catalog-stock` | Product registration and inventory |
+| `ec-orders` | Orders, cancellations, and returns |
+| `ec-shipping` | Export shipping data and import results |
+| `ec-marketing` | Analyze aggregate data |
+| `ec-incident` | Handle incidents, fraud, and key rotation |
 
-## 11. テスト
+## 11. Testing
 
-- 単体テスト: 状態遷移、価格計算、トークン、CSV。
-- CDK テスト: 公開範囲、IAM、暗号化、ログ保持。
-- 通しテスト: `us-east-1` の開発環境と Stripe サンドボックス。画面は `test/fixtures/site` の最小ページと Playwright を使う。
-- メール: SES サンドボックスの検証済みアドレスとシミュレーターを使う。
+- Unit tests: state transitions, pricing, tokens, and CSV.
+- CDK tests: exposure, IAM, encryption, and log retention.
+- End-to-end tests: development environment in `us-east-1`, Stripe sandbox, and a minimal Playwright fixture in `test/fixtures/site`.
+- Email: verified SES sandbox addresses and the mailbox simulator.
 
-## 12. 法務（利用者の責任。README に明記）
+## 12. Legal responsibilities
 
-- 特定商取引法の表記、返品特約、プライバシーポリシー（米国への越境移転を含む）。
-- 受注記録の保存義務（原則7年）。Stripe の記録で足りるかは税理士に確認する。
-- EU に販売する場合は、14日の撤回権と撤回ボタンの対応が先に必要。
-- 本テンプレートと DeepSeek Harness は無保証。特に DeepSeek Harness は開発者プレビュー。
+The merchant is responsible for specified commercial transactions disclosures, return terms, a privacy policy covering US processing, record-retention requirements, and applicable tax and export rules. Consult a tax adviser about whether Stripe's records satisfy retention obligations. EU sales require withdrawal-right and withdrawal-button support first.
 
-## 13. 仮定（変更があれば指示）
+The template and DeepSeek Harness are provided without warranty. DeepSeek Harness is a developer preview.
 
-- 価格は税込の固定額で、Stripe Tax は使わない。
-- 輸入関税は受取人の負担とする。
-- 送料は国と通貨ごとの定額とする。
+## 13. Assumptions
 
-## 14. 要検証
+- Prices are fixed and tax-inclusive; Stripe Tax is not used.
+- Import duties are paid by the recipient.
+- Shipping rates are fixed by country and currency.
 
-1. dsh プラグインからのスキル配布。
-2. Stripe の EventBridge 送信先の作成とイベント受信。
-3. CloudFront OAC 経由の POST。
-4. WAF Challenge を API に適用する方式。
-5. DSQL のビューと読取専用ロールの権限分離。
+## 14. Verification results
+
+| Item | Result |
+|---|---|
+| dsh skill loading | Both `.agents/skills` and the plugin were recognized with dsh 0.3.0-rc.5 |
+| Stripe to EventBridge to Lambda | Delivery confirmed; the input transformer passes IDs and types only |
+| CloudFront OAC POST | Works with a body-hash header; direct Function URL access returns 403 |
+| WAF Challenge | Applying it to the full page conflicts with CSP; a dedicated path works |
+| DSQL permissions | The read-only role can access only views; deployment sets PITR to seven days through the SDK |
+
+SES address verification succeeded in the development account. Not yet verified: application email delivery and operation with live Stripe keys.

@@ -1,46 +1,46 @@
 # TODO
 
-詳細は [Blueprint](./BLUEPRINT.md)。各段階は完了条件を満たしてから次へ進む。
+See the [Blueprint](./BLUEPRINT.md). Complete each milestone's exit criteria before moving to the next.
 
-## M0. 検証
+## M0. Validation
 
-- [ ] プロジェクト雛形（TypeScript、CDK、テスト）
-- [ ] Stripe → EventBridge → Lambda
-- [ ] CloudFront OAC → Lambda の POST、WAF Challenge
-- [ ] DSQL の接続と読取専用ロール
-- [ ] dsh からのスキル読み込み
+- [x] Project scaffold: TypeScript, CDK, and tests.
+- [x] Stripe → EventBridge → Lambda.
+- [x] CloudFront OAC POST to Lambda and WAF Challenge.
+- [x] DSQL connection and read-only role.
+- [x] Load skills from dsh.
 
-完了条件: Blueprint の「要検証」がすべて解消し、結果を反映している。
+Exit criteria: resolve the Blueprint's validation items and incorporate the results.
 
-## M1. 基盤
+## M1. Infrastructure
 
-- [ ] CDK: S3、CloudFront、WAF、Lambda、DSQL、EventBridge、SES、Secrets Manager
-- [ ] IAM ロール、DB ロール、ログ保持
-- [ ] `admin-setup` とマイグレーション
+- [x] CDK: S3, CloudFront, WAF, Lambda, DSQL, EventBridge, SES, and Secrets Manager.
+- [x] IAM roles, database roles, and log retention.
+- [x] `admin-setup` and migrations.
 
-完了条件: 未デプロイの状態から手順どおりにデプロイと削除ができる。
+Exit criteria: deploy and remove a fresh environment using the documented steps. Verified with a disposable `e2e` stage.
 
-## M2. 注文
+## M2. Orders
 
-- [ ] `/api/checkout`、在庫の仮押さえと解放
-- [ ] イベント処理、受注メール（日英）
-- [ ] キャンセルと返品（トークン、返金）
-- [ ] 30日削除と日次集計
+- [x] `/api/checkout` and stock reservation and release.
+- [ ] Event handling and order emails in Japanese and English. Event handling and SES address verification are verified; application email delivery remains to be tested.
+- [x] Cancellation and returns, including tokens and refunds.
+- [x] Thirty-day deletion and daily aggregates.
 
-完了条件: サンドボックスで「注文 → キャンセル」と「注文 → 出荷 → 返品」が通る。
+Exit criteria: sandbox flows for order → cancellation and order → shipment → return. Verified with test-issued links; delivery and use of emailed links remain unverified.
 
-## M3. 運用
+## M3. Operations
 
-- [ ] `admin-query`、`admin-catalog`、`admin-order`、`admin-shipping`
-- [ ] 出荷 CSV の取得・登録スクリプト
-- [ ] スキル8種
+- [x] `admin-query`, `admin-catalog`, `admin-order`, and `admin-shipping`.
+- [x] Shipping CSV download and upload scripts.
+- [x] Eight skills.
 
-完了条件: 人の指示で AI が商品登録から出荷反映まで実行できる（CSV の受け渡しは人）。個人情報が応答に出ない。
+Exit criteria: from human instructions, AI can register a product through to importing shipment results, with a person handling the CSVs and no personal information in responses. Verified using DeepSeek Harness with only the `ops` role.
 
-## M4. 公開
+## M4. Release
 
-- [ ] セキュリティレビュー、シークレットスキャン、CI
-- [ ] README（日英）、SECURITY.md、免責
-- [ ] dsh プラグイン化、`dsh-plugin` トピック、公開
+- [x] Security review, secret scan, and CI configuration. The first CI run after push remains unverified.
+- [x] English and Japanese READMEs, SECURITY.md, and disclaimer.
+- [ ] Publish the dsh plugin. Local plugin loading is verified and the `dsh-plugin` topic is set; installation from GitHub remains to be verified after publication.
 
-完了条件: 新しい環境で README だけを見て導入できる。
+Exit criteria: a new environment can be set up using the README alone.

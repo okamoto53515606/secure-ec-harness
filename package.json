@@ -1,0 +1,93 @@
+{
+  "name": "dsh-secure-ec-harness",
+  "version": "0.1.0",
+  "description": "Guest-checkout, PII-free, AI-operated serverless e-commerce template (AWS CDK + Stripe Checkout)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/okamoto53515606/secure-ec-harness.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22",
+    "dsh": ">=0.3.0-rc.5 <0.4.0"
+  },
+  "exports": {
+    "./dsh": "./dsh/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dsh",
+    "skills",
+    "AGENTS.md",
+    "docs",
+    "cdk",
+    "cdk.json",
+    "src",
+    "scripts",
+    "test",
+    "tsconfig.json",
+    "vitest.config.ts",
+    "config/example.json"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent-skills",
+    "ecommerce",
+    "stripe",
+    "aws-cdk"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./dsh/cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-skill-filesystem": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-skill-filesystem": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "cdk": "cdk",
+    "stripe:setup": "tsx scripts/stripe-setup.ts",
+    "deploy": "tsx scripts/deploy.ts",
+    "destroy": "tsx scripts/destroy.ts",
+    "admin": "tsx scripts/admin.ts",
+    "shipping": "tsx scripts/shipping.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-lambda": "^3.1197.0",
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/client-secrets-manager": "^3.1197.0",
+    "@aws-sdk/client-sesv2": "^3.1197.0",
+    "@aws-sdk/client-ssm": "^3.1197.0",
+    "@aws-sdk/dsql-signer": "^3.1197.0",
+    "pg": "^8.23.1",
+    "stripe": "^23.4.0"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1197.0",
+    "@aws-sdk/client-dsql": "^3.1197.0",
+    "@aws-sdk/client-sts": "^3.1197.0",
+    "@aws-sdk/credential-providers": "^3.1197.0",
+    "@aws-sdk/types": "^3.975.2",
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/aws-lambda": "^8.10.166",
+    "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "aws-cdk": "^2.1152.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
