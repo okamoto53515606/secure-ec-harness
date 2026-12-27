@@ -73,6 +73,8 @@ npm run deploy              # CDK、PITR、サンドボックスキー、スキ�
 
 セットアップ用ユーザーにはスタックをデプロイする権限（CloudFormation、IAM（CDK が作るロール用の `iam:PassRole` を含む）、Lambda、S3、CloudFront、WAFv2、DSQL、EventBridge、SES、Secrets Manager、KMS、SQS、SSM、CloudWatch Logs）が必要です。いちばん簡単なのは、セットアップ時だけ使う `AdministratorAccess` の IAM ユーザーです。権限を絞る場合は、CDK ブートストラップのロールを assume でき、スクリプトが直接呼ぶ API（`sts:GetCallerIdentity`、`cloudformation:DescribeStacks`、`secretsmanager:GetSecretValue`、`secretsmanager:PutSecretValue`、`sesv2:GetEmailIdentity`、`sesv2:CreateEmailIdentity`、`dsql:UpdateCluster`、`sec-ec-<stage>-admin-setup` への `lambda:InvokeFunction`）を許可し、Stripe API へ HTTPS で出られるようにします。
 
+人が手で作る必要があるのは、このセットアップ用の認証情報だけです。`sec-ec-<stage>-ops` と `sec-ec-<stage>-shipper` のロール（と Lambda 用のロール）は `npm run deploy` が自分で作ります。セットアップ用の認証情報があれば `npx cdk bootstrap` と `npm run deploy` はエージェントが実行できます。`shop-shipper` の MFA デバイス登録は人が行います。人が `AdministratorAccess` のユーザーを使う場合は、そのユーザーがすでに両ロールを assume できるので、下のポリシーは不要です（権限を絞ったユーザーにだけ付けます）。
+
 人の IAM ユーザーに付ける日常運営用のポリシーはこれだけです（`shop-shipper` を使う人は MFA デバイスを登録します）:
 
 ```json

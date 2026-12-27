@@ -73,6 +73,8 @@ All resources are created in `us-east-1` with the `sec-ec-<stage>` prefix. Two c
 
 The setup user needs permission to deploy the stack (CloudFormation, IAM including `iam:PassRole` for the roles CDK creates, Lambda, S3, CloudFront, WAFv2, DSQL, EventBridge, SES, Secrets Manager, KMS, SQS, SSM and CloudWatch Logs). The simplest choice is an IAM user with `AdministratorAccess` used only during setup. A narrower user needs `sts:AssumeRole` on the CDK bootstrap roles and the API calls the scripts make directly: `sts:GetCallerIdentity`, `cloudformation:DescribeStacks`, `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue`, `sesv2:GetEmailIdentity`, `sesv2:CreateEmailIdentity`, `dsql:UpdateCluster`, `lambda:InvokeFunction` on `sec-ec-<stage>-admin-setup`, and HTTPS access to the Stripe API.
 
+The only identity a person has to create by hand is that setup one: `npm run deploy` creates the `sec-ec-<stage>-ops` and `sec-ec-<stage>-shipper` roles (and the Lambda roles) itself. With the setup credentials an agent can run `npx cdk bootstrap` and `npm run deploy`; a person still registers an MFA device for `shop-shipper`. If the person uses the `AdministratorAccess` user, it can already assume both roles and the policy below is not needed; add it only for a narrower user.
+
 The daily IAM policy for the person's user is only this (add an MFA device for `shop-shipper`):
 
 ```json
