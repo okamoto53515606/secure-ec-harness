@@ -33,28 +33,43 @@ AI エージェント ── IAM lambda:InvokeFunction ── 管理 Lambda
 
 ## はじめかた
 
-必要なもの: Node.js 22 以上、`us-east-1` で CDK ブートストラップ済みの AWS アカウント、Stripe サンドボックスのシークレットキー、dsh プラグインを使う場合は DeepSeek Harness。
+必要なもの: Node.js 22 以上、`us-east-1` で CDK ブートストラップ済みでデプロイ権限のある AWS 認証情報、Stripe サンドボックスのシークレットキー、dsh プラグインを使う場合は DeepSeek Harness 0.3.x（`>=0.3.0-rc.5`）。
 
 ```bash
 git clone https://github.com/okamoto53515606/secure-ec-harness.git
 cd secure-ec-harness
 npm ci && npm test
-# .env に STRIPE_SECRET_KEY を自分で追加します（サンドボックスキーのみ）。
-npm run stripe:setup
-npm run deploy
+# .env は自分で作成します（サンドボックスキーのみ）。
+printf 'STRIPE_SECRET_KEY=sk_test_...\n' > .env
+npm run stripe:setup        # Stripe → EventBridge の宛先を作成
+npm run deploy              # CDK、PITR、サンドボックスキー、スキーマ、SES の ID
 ```
 
-メールを送るには `config/dev.json` の `senderEmail` と `shopName` を設定し、もう一度デプロイします。SES の確認メールのリンクを開いてください。アプリケーションからの実メール送信は未検証です。あとはエージェントでこのフォルダを開き、「商品を追加して」「出荷待ちを確認して」のように指示します。
+`.env`（コミットしないこと）:
+
+| 変数 | 使う場所 |
+|---|---|
+| `STRIPE_SECRET_KEY` | `stripe:setup`、`deploy`（サンドボックスキーのみ。Secrets Manager に保存される） |
+| `SES_SENDER_EMAIL` | `deploy`: `config/dev.json` の `senderEmail` が空のときに使う |
+| `TEST_RECIPIENT_EMAIL` | `deploy`: SES サンドボックスでの検証用アドレス |
+
+メールを送るには `shopName` と `senderEmail`（`config/dev.json` か `.env` の `SES_SENDER_EMAIL`）を設定し、もう一度 `npm run deploy` します。`deploy` が各アドレスの SES ID を作成し、SES から確認メールが届くのでリンクを開いてください。SES サンドボックスでは確認済みのアドレスにしか届きません。実メールを送らずに注文を試すには、Stripe Checkout の購入者のメールアドレスに SES のメールボックスシミュレーター `success@simulator.amazonses.com` を入れます。アプリケーションからの実メール送信は開発アカウントでは未検証です。
+
+`npm run admin -- setup status`（デプロイ用の認証情報）で状態を確認できます。
+
+エージェントの日常運営はデプロイ用の認証情報ではなく `shop-ops` プロファイルで行います。スタックの出力 `OpsRoleArn` と `ShipperRoleArn` から、`skills/ec-setup/SKILL.md` の「Operator accounts」に従って人が `shop-ops` と `shop-shipper` プロファイルを作成します。そのあとエージェントでこのフォルダを開き、「画面を作って」「商品を追加して」「出荷待ちを確認して」のように指示します。
 
 費用: アクセスがなくても、AWS WAF、KMS、Secrets Manager に少額の月額固定費がかかります。
 
 ### 対応エージェント
 
-スキルは `skills/` にあり、`.agents/skills` と `.claude/skills` からリンクしています。これらを読むエージェントは、clone しただけで認識します。DeepSeek Harness にはプラグインとしても導入できます。
+スキルは `skills/` にあり、`.agents/skills` と `.claude/skills` からリンクしています。これらを読むエージェントは、clone しただけで認識します。DeepSeek Harness 0.3.x にはプラグインとしても導入できます。
 
 ```bash
 dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 ```
+
+dsh は clone したショップのフォルダで起動します。プラグインがスキル（プロバイダー名 `secure-ec`）を登録し、スキルはそのフォルダで `npm run admin` を実行します。
 
 ## セキュリティの考え方
 
@@ -83,7 +98,7 @@ dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 npm run typecheck
 npm test                                  # 組み込み Postgres での業務テストと CDK テスト
 npx playwright install chromium
-npx tsx test/e2e/order.e2e.ts             # デプロイ済み dev ステージと Stripe サンドボックス
+npx tsx test/e2e/order.e2e.ts --stage e2e # 画面未設定の別ステージが必要（ec-setup スキル参照）
 npm run destroy                           # dev ステージの削除
 ```
 

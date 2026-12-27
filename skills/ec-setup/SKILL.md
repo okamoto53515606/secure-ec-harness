@@ -41,6 +41,10 @@ Then register products and shipping rates (skill `ec-catalog-stock`) and build t
 npm run admin -- setup status
 ```
 
+`setup status` and the deploy commands use the deploy credentials, not `shop-ops`.
+
+To try a sandbox order by hand: build the storefront (`ec-storefront`), register a product and a shipping rate (`ec-catalog-stock`), open `SiteUrl` and pay with Stripe test card `4242 4242 4242 4242`, any future expiry and any CVC. In the SES sandbox the buyer's address must be verified; use `TEST_RECIPIENT_EMAIL` or the mailbox simulator `success@simulator.amazonses.com`.
+
 For an end-to-end check, deploy a separate throwaway stage (`--stage e2e`, both commands above) and run `npx playwright install chromium && npx tsx test/e2e/order.e2e.ts --stage e2e`. It places real sandbox orders, installs a test storefront and refuses a stage that already has one. Destroy the stage afterwards. Never for prod.
 
 ## Operator accounts

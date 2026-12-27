@@ -33,28 +33,43 @@ Details: [docs/BLUEPRINT.md](./docs/BLUEPRINT.md) (English).
 
 ## Quick start
 
-Requirements: Node.js 22+, an AWS account bootstrapped for CDK in `us-east-1`, a Stripe sandbox secret key, and DeepSeek Harness if using the dsh plugin.
+Requirements: Node.js 22+, an AWS account bootstrapped for CDK in `us-east-1` with credentials allowed to deploy, a Stripe sandbox secret key, and DeepSeek Harness 0.3.x (`>=0.3.0-rc.5`) if using the dsh plugin.
 
 ```bash
 git clone https://github.com/okamoto53515606/secure-ec-harness.git
 cd secure-ec-harness
 npm ci && npm test
-# Add STRIPE_SECRET_KEY to .env yourself; use a sandbox key only.
-npm run stripe:setup
-npm run deploy
+# Create .env yourself; use a sandbox key only.
+printf 'STRIPE_SECRET_KEY=sk_test_...\n' > .env
+npm run stripe:setup        # creates the Stripe -> EventBridge destination
+npm run deploy              # CDK, PITR, sandbox key, schema, SES identities
 ```
 
-Set `senderEmail` and `shopName` in `config/dev.json` and deploy again to send mail. Verify the SES identity using the email link; application email delivery has not yet been verified. Then open the folder in your agent and ask, for example, "add a product", "what needs shipping?".
+`.env` (never commit it):
+
+| Variable | Used by |
+|---|---|
+| `STRIPE_SECRET_KEY` | `stripe:setup`, `deploy` (sandbox key only; copied to Secrets Manager) |
+| `SES_SENDER_EMAIL` | `deploy`: used as `senderEmail` when `config/dev.json` is empty |
+| `TEST_RECIPIENT_EMAIL` | `deploy`: a second address to verify in SES while in the sandbox |
+
+Set `shopName` and `senderEmail` (in `config/dev.json`, or `SES_SENDER_EMAIL` in `.env`) and run `npm run deploy` again to send mail. `deploy` creates an SES identity for each address and SES sends a verification link; open the links. In the SES sandbox, mail is delivered only to verified addresses; to try an order without a real mailbox, use the SES mailbox simulator address `success@simulator.amazonses.com` as the buyer's address in Stripe Checkout. Application email delivery has not yet been verified in a development account.
+
+`npm run admin -- setup status` (with deploy credentials) shows the deployed state.
+
+Daily operations by the agent use the `shop-ops` profile, not deploy credentials: a person creates the `shop-ops` and `shop-shipper` profiles from the `OpsRoleArn` and `ShipperRoleArn` stack outputs, as described in [`skills/ec-setup/SKILL.md`](./skills/ec-setup/SKILL.md) ("Operator accounts"). Then open the folder in your agent and ask, for example, "build the storefront", "add a product", or "what needs shipping?".
 
 Costs: AWS WAF, KMS and Secrets Manager have small fixed monthly charges even without traffic.
 
 ### Agents
 
-Skills live in `skills/` and are linked from `.agents/skills` and `.claude/skills`, so agents that read those folders find them in a clone. For DeepSeek Harness you can also install the package as a plugin:
+Skills live in `skills/` and are linked from `.agents/skills` and `.claude/skills`, so agents that read those folders find them in a clone. For DeepSeek Harness 0.3.x you can also install the package as a plugin:
 
 ```bash
 dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness
 ```
+
+Run dsh in the cloned shop folder: the plugin registers the skills (provider `secure-ec`), and the skills run `npm run admin` inside that folder.
 
 ## Security model
 
@@ -83,7 +98,7 @@ Publishing the required legal pages, privacy policy (including processing in the
 npm run typecheck
 npm test                                  # domain tests on embedded Postgres, CDK assertions
 npx playwright install chromium
-npx tsx test/e2e/order.e2e.ts             # deployed dev stage + Stripe sandbox
+npx tsx test/e2e/order.e2e.ts --stage e2e # needs a separate deployed stage without a storefront (see ec-setup skill)
 npm run destroy                           # remove the dev stage
 ```
 
