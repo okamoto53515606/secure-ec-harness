@@ -17,7 +17,7 @@ Exit criteria: resolve the Blueprint's validation items and incorporate the resu
 - [x] CDK: S3, CloudFront, WAF, Lambda, DSQL, EventBridge, SES, and Secrets Manager.
 - [x] IAM roles, database roles, and log retention.
 - [x] `admin-setup` and migrations.
-- [ ] After the recovery and deletion windows expire, verify that the previous dev DSQL recovery data and shipping KMS key are permanently deleted. Do not remove resources from a new deployment.
+- [ ] After the recovery and deletion windows expire, verify that the previous dev DSQL recovery data and shipping KMS key are permanently deleted. Do not remove resources from a new deployment. On 2026-12-27 the `sec-ec-dev` and `sec-ec-e2e` shipping KMS keys were still pending deletion until 2027-01-03, and no DSQL clusters remained.
 
 Exit criteria: deploy and remove a fresh environment using the documented steps. Verified with a disposable `e2e` stage.
 
@@ -41,7 +41,7 @@ Exit criteria: from human instructions, AI can register a product through to imp
 
 ## M4. Release
 
-- [x] Security review, secret scan, and CI configuration. The first CI run after push remains unverified.
+- [x] Security review, secret scan, and CI configuration. The first CI run passed after the first push.
 - [x] English and Japanese READMEs, SECURITY.md, and disclaimer.
 - [ ] Publish the dsh plugin. Local plugin loading is verified and the `dsh-plugin` topic is set; installation from GitHub remains to be verified after publication.
 
