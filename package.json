@@ -1,6 +1,6 @@
 {
   "name": "dsh-secure-ec-harness",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Guest-checkout e-commerce template with no admin panel: an AI agent runs the shop, personal data minimized by design (AWS CDK + Stripe Checkout)",
   "license": "MIT",
   "repository": {
