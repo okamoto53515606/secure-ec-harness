@@ -13,9 +13,9 @@
 
 DeepSeek Harness のプラグインとして導入: `dsh plugin --profile headless add dsh-secure-ec-harness`（GitHub からは `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness`）。
 
-<img src="docs/screenshot/test_site.png" width="420" alt="エージェントが作ったストアフロント（テスト環境・ダミーデータ）">
+<img src="docs/social-preview.jpg" alt="secure-ec-harness: AWS CDK + Stripe Checkout の AI 運用ゲスト結帳ショップテンプレート">
 
-*`ec-storefront` スキルでエージェントが作った画面。テスト環境・ダミーデータ、日本語と英語。*
+*テスト環境（ダミーデータ）の画面。ストアフロントはエージェントが作ります。*
 
 > [!WARNING]
 > 初期バージョンで、無保証です。実際のお金と個人情報を扱うため、販売前にご自身で確認し、サンドボックスで試し、法務・税務の専門家に相談してください。DeepSeek Harness 自体も「本番向けではない」と明記した開発者プレビューです。本プロジェクトは DeepSeek、Stripe、AWS とは無関係です。

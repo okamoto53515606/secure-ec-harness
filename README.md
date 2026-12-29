@@ -13,9 +13,9 @@ A guest-checkout e-commerce template with **no admin panel**: an AI agent operat
 
 Install as a DeepSeek Harness plugin: `dsh plugin --profile headless add dsh-secure-ec-harness` (or from GitHub: `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness`).
 
-<img src="docs/screenshot/test_site.png" width="420" alt="Storefront built by the agent (test deployment, dummy data)">
+<img src="docs/social-preview.jpg" alt="secure-ec-harness: AI-operated guest-checkout shop template on AWS CDK + Stripe Checkout">
 
-*The storefront the agent builds from the `ec-storefront` skill. Test deployment with dummy data; Japanese and English.*
+*A test deployment with dummy data; the storefront is built by the agent.*
 
 > [!WARNING]
 > Early version, provided without warranty. It handles real money and personal data: review it, test it in a sandbox and get legal and tax advice before selling. DeepSeek Harness itself is a developer preview that states it is not production ready. This project is not affiliated with DeepSeek, Stripe or AWS.
