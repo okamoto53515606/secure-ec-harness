@@ -3,12 +3,19 @@
 [English](./README.md)
 
 [![npm](https://img.shields.io/npm/v/dsh-secure-ec-harness.svg)](https://www.npmjs.com/package/dsh-secure-ec-harness)
+[![npm downloads](https://img.shields.io/npm/dw/dsh-secure-ec-harness.svg)](https://www.npmjs.com/package/dsh-secure-ec-harness)
 [![CI](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522-3c873a.svg)](README.ja.md#はじめかた)
+![DeepSeek Harness plugin](https://img.shields.io/badge/dsh%20plugin-0.3.x-4d6bfe.svg)
 
-**顧客の個人情報の保持を最小限にし**、**管理画面の代わりに AI エージェントが運用する**、ゲスト注文専用の EC テンプレートです。AWS CDK の基盤、Lambda 関数、エージェント用スキルで構成し、決済は Stripe Checkout を使います。
+**管理画面のない**、ゲスト注文専用の EC テンプレートです。店舗は **AI エージェントがスキルで運用**し、**顧客の個人情報は設計から減らしています**（データベースに個人情報の列そのものがありません）。AWS CDK の基盤、Lambda 関数、エージェント用スキルで構成し、決済は Stripe Checkout を使います。
 
 DeepSeek Harness のプラグインとして導入: `dsh plugin --profile headless add dsh-secure-ec-harness`（GitHub からは `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness`）。
+
+<img src="docs/screenshot/test_site.png" width="420" alt="エージェントが作ったストアフロント（テスト環境・ダミーデータ）">
+
+*`ec-storefront` スキルでエージェントが作った画面。テスト環境・ダミーデータ、日本語と英語。*
 
 > [!WARNING]
 > 初期バージョンで、無保証です。実際のお金と個人情報を扱うため、販売前にご自身で確認し、サンドボックスで試し、法務・税務の専門家に相談してください。DeepSeek Harness 自体も「本番向けではない」と明記した開発者プレビューです。本プロジェクトは DeepSeek、Stripe、AWS とは無関係です。
@@ -25,6 +32,20 @@ DeepSeek Harness のプラグインとして導入: `dsh plugin --profile headle
 ## あえて作らないもの
 
 会員登録、注文履歴、ポイント、レビュー、定期購入、後払い・振込、部分キャンセル・部分返金、交換、デジタル商品、複数倉庫、個人単位のマーケティング、管理画面、EU・EEA・英国への販売（撤回権に未対応）。
+
+## 他の EC 基盤との違い
+
+| | secure-ec-harness | Medusa | Saleor | Shopify Headless |
+|---|---|---|---|---|
+| 運用する人 | AI エージェント（スキル、`--dry-run` の承認） | 管理画面 | ダッシュボード | Shopify の管理画面 |
+| 管理画面 | なし | 同梱 | 同梱 | ホスト提供 |
+| 動かす場所 | 自分の AWS アカウント（`npm run deploy`） | 自前のインフラ | 自前、または Saleor Cloud | Shopify の SaaS |
+| 自分の DB にある個人情報 | 列そのものがありません。出荷 CSV は短期保存・MFA 必須 | 顧客レコード | 顧客レコード | Shopify が保持 |
+| 決済 | Stripe Checkout（自分の Stripe アカウント） | 各種プラグイン | 各種プラグイン | Shopify Payments |
+| ライセンス | MIT | MIT（Enterprise Edition の部分を除く） | BSD-3-Clause | 非公開 SaaS |
+| 技術 | Node 22+、AWS CDK、Lambda、Aurora DSQL、S3 + CloudFront | Node / TypeScript | Python | TypeScript（Hydrogen） |
+
+2026年12月時点。最新の事実は各プロジェクトで確認してください。このテンプレートは意図的に小さく、ゲスト注文 1 店舗、日本語と英語、JPY と USD だけです。会員、管理画面、複数倉庫が必要なら他を選んでください。
 
 ## 構成
 

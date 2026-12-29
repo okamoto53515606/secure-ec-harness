@@ -3,12 +3,19 @@
 [日本語](./README.ja.md)
 
 [![npm](https://img.shields.io/npm/v/dsh-secure-ec-harness.svg)](https://www.npmjs.com/package/dsh-secure-ec-harness)
+[![npm downloads](https://img.shields.io/npm/dw/dsh-secure-ec-harness.svg)](https://www.npmjs.com/package/dsh-secure-ec-harness)
 [![CI](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/okamoto53515606/secure-ec-harness/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522-3c873a.svg)](#quick-start)
+[![DeepSeek Harness plugin](https://img.shields.io/badge/dsh%20plugin-0.3.x-4d6bfe.svg)](#deepseek-harness-dsh)
 
-A guest-checkout e-commerce template designed to **minimize retention of customer personal data** and be **operated by an AI agent instead of an admin panel**. AWS CDK infrastructure, Lambda functions and agent skills; payments by Stripe Checkout.
+A guest-checkout e-commerce template with **no admin panel**: an AI agent operates the shop through skills, and customer personal data is **minimized by design** — the database has no column for it. AWS CDK infrastructure, Lambda functions and agent skills; payments by Stripe Checkout.
 
 Install as a DeepSeek Harness plugin: `dsh plugin --profile headless add dsh-secure-ec-harness` (or from GitHub: `dsh plugin --profile headless add github:okamoto53515606/secure-ec-harness`).
+
+<img src="docs/screenshot/test_site.png" width="420" alt="Storefront built by the agent (test deployment, dummy data)">
+
+*The storefront the agent builds from the `ec-storefront` skill. Test deployment with dummy data; Japanese and English.*
 
 > [!WARNING]
 > Early version, provided without warranty. It handles real money and personal data: review it, test it in a sandbox and get legal and tax advice before selling. DeepSeek Harness itself is a developer preview that states it is not production ready. This project is not affiliated with DeepSeek, Stripe or AWS.
@@ -25,6 +32,20 @@ Install as a DeepSeek Harness plugin: `dsh plugin --profile headless add dsh-sec
 ## What it deliberately does not do
 
 Accounts, order history, points, reviews, subscriptions, deferred or bank payments, partial cancellation or refund, exchanges, digital goods, multiple warehouses, per-person marketing, an admin UI, and sales to the EU, EEA or UK (their withdrawal rules are not implemented).
+
+## How it compares
+
+| | secure-ec-harness | Medusa | Saleor | Shopify Headless |
+|---|---|---|---|---|
+| Who runs it | AI agent (skills, `--dry-run` approvals) | admin dashboard | dashboard | Shopify admin |
+| Admin UI | none | bundled | bundled | hosted |
+| Runs in | your AWS account (`npm run deploy`) | your infrastructure | your infrastructure or Saleor Cloud | Shopify SaaS |
+| Personal data in your database | no column for it; the shipping CSV is short-lived and MFA-gated | customer records | customer records | held by Shopify |
+| Payments | Stripe Checkout (your Stripe account) | pluggable | pluggable | Shopify Payments |
+| License | MIT | MIT (Enterprise Edition parts excluded) | BSD-3-Clause | proprietary SaaS |
+| Stack | Node 22+, AWS CDK, Lambda, Aurora DSQL, S3 + CloudFront | Node / TypeScript | Python | TypeScript (Hydrogen) |
+
+As of December 2026; check each project for the current facts. This template is deliberately small — one guest-checkout shop, Japanese and English, JPY and USD. If you need accounts, an admin UI or multi-warehouse stock, use one of the others.
 
 ## Architecture
 
